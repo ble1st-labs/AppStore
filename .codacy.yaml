@@ -1,0 +1,4 @@
+# Der Release-Test fuehrt den Shell-Schritt aus release.yml bewusst aus (subprocess + chmod);
+# Bandit meldet das als Sicherheitsbefund, obwohl nur ein eigener Stub aufgerufen wird.
+exclude_paths:
+  - 'tools/test_release_cleanup.py'

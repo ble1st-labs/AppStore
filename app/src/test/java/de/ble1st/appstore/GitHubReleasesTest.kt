@@ -30,9 +30,11 @@ private object ReleaseFixtures {
         digest: String? = "sha256:" + "ef".repeat(32),
         size: Long = 2_621_582,
         url: String = APK_URL,
+        external: Boolean = false,
     ): String {
         val digestFeld = if (digest == null) "" else """"digest": "$digest","""
-        return """{"name": "$name", $digestFeld "size": $size, "browser_download_url": "$url"}"""
+        val externFeld = if (external) """"external": true,""" else ""
+        return """{"name": "$name", $digestFeld $externFeld "size": $size, "browser_download_url": "$url"}"""
     }
 
     fun json(
@@ -183,6 +185,25 @@ class GitHubReleasesAblehnungTest {
         val gueltig = GitHubReleases.parse(galerie, appStoreSigner, ReleaseFixtures.json())
         assertNotNull(gueltig.entry)
         assertFalse(gueltig.entry!!.sha256.isEmpty())
+    }
+
+    @Test
+    fun `mehrere passende Assets werden abgelehnt`() {
+        val release = ReleaseFixtures.json(
+            assets = listOf(
+                ReleaseFixtures.asset(name = "galerie-0.1.apk"),
+                ReleaseFixtures.asset(name = "galerie-0.1-debug.apk"),
+            ),
+        )
+        assertNull(GitHubReleases.parse(galerie, appStoreSigner, release).entry)
+    }
+
+    @Test
+    fun `externes APK-Asset wird abgelehnt`() {
+        val release = ReleaseFixtures.json(
+            assets = listOf(ReleaseFixtures.asset(name = "galerie-0.1.apk", external = true)),
+        )
+        assertNull(GitHubReleases.parse(galerie, appStoreSigner, release).entry)
     }
 
     @Test

@@ -120,13 +120,20 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           SUMS=app/build/outputs/apk/release/SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Ein wiederverwendetes Tag darf keine fremd benannten APKs behalten: sonst liegen
-            # app-release.apk und <app>-<version>.apk nebeneinander im selben Release.
-            KEEP=$(basename "$APK")
-            for ALT in $(gh release view "$TAG" --json assets -q '.assets[].name' | grep -i '\.apk$' || true); do
-              [ "$ALT" = "$KEEP" ] || gh release delete-asset "$TAG" "$ALT" --yes
-            done
+            # Erst hochladen, dann aufraeumen: so hat das Release zu keinem Zeitpunkt kein APK.
             gh release upload "$TAG" "$APK" "$SUMS" --clobber
+            # Fremd benannte APKs (etwa app-release.apk) aus einem wiederverwendeten Tag
+            # entfernen, sonst liegen zwei APKs im Release und der Store wird unsicher.
+            KEEP=$(basename "$APK")
+            if ! VORHANDEN=$(gh release view "$TAG" --json assets -q '.assets[].name'); then
+              echo "::error::Assets von $TAG nicht lesbar - Aufraeumen nicht moeglich." >&2
+              exit 1
+            fi
+            while IFS= read -r ALT; do
+              case "${ALT,,}" in
+                *.apk) [ "$ALT" = "$KEEP" ] || gh release delete-asset "$TAG" "$ALT" --yes ;;
+              esac
+            done <<< "$VORHANDEN"
           else
             gh release create "$TAG" "$APK" "$SUMS" \
               --target "$GITHUB_SHA" \
