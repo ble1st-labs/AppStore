@@ -29,6 +29,10 @@ GH_STUB = """#!/usr/bin/env bash
 set -uo pipefail
 echo "$*" >> "$GH_LOG"
 if [ "${1:-} ${2:-}" = "release list" ]; then
+  if [ "${GH_LIST_FAILT:-0}" = "1" ]; then
+    echo "Netzfehler beim Lesen der Releases" >&2
+    exit 1
+  fi
   [ -f "${GH_TAGS:-}" ] && cat "$GH_TAGS"
   exit 0
 fi
@@ -220,7 +224,7 @@ class NaechsteVersionTest(unittest.TestCase):
     letzte Stelle des letzten Release-Tags hochgezaehlt und der versionCode aus den
     Notizen des letzten Releases um eins erhoeht. Ein Tag-Push gewinnt vor allem."""
 
-    def run_version(self, tags="", noten="", tag_env="", basis="0.1"):
+    def run_version(self, tags="", noten="", tag_env="", basis="0.1", list_failt=False):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = os.path.join(tmp, "bin")
@@ -247,6 +251,7 @@ class NaechsteVersionTest(unittest.TestCase):
                 "GITHUB_REPOSITORY": "ble1st-labs/AppStore",
                 "TAG": tag_env,
                 "BASIS_VERSION": basis,
+                "GH_LIST_FAILT": "1" if list_failt else "0",
             })
             ergebnis = subprocess.run(  # nosec
                 ["bash", "-c", version_script()],
@@ -281,11 +286,21 @@ class NaechsteVersionTest(unittest.TestCase):
         self.assertEqual("2.0", env["NEUE_VERSION"])
         self.assertEqual("8", env["NEUER_CODE"])
 
-    def test_notiz_ohne_versioncode_faellt_auf_1_zurueck(self):
+    def test_notiz_ohne_versioncode_bricht_ab(self):
+        # Codacy-Haertung: Bei vorhandenem Vorrelease darf ein unlesbarer
+        # versionCode nicht still auf 1 zurueckfallen (nicht-monoton).
         ergebnis, env = self.run_version(tags="v0.1", noten="Notizen ohne Code")
-        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual("0.2", env["NEUE_VERSION"])
-        self.assertEqual("1", env["NEUER_CODE"])
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("NEUE_VERSION", env)
+        self.assertNotIn("NEUER_CODE", env)
+
+    def test_abruffehler_der_historie_bricht_ab(self):
+        # Codacy-Haertung: Ein API-Fehler ist kein Erstrelease, sonst koennte
+        # ein bereits benutzter Tag erneut gewaehlt werden.
+        ergebnis, env = self.run_version(list_failt=True)
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("NEUE_VERSION", env)
+        self.assertNotIn("NEUER_CODE", env)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,12 @@ on:
   push:
     tags: ["v*"]
 
+# Release-Laeufe serialisieren (Codacy-Review): Zwei gleichzeitige Laeufe wuerden denselben
+# letzten Release lesen und dieselbe Version bzw. denselben Tag erzeugen.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -27,7 +33,10 @@ jobs:
           BASIS_VERSION: "0.1"
         run: |
           set -euo pipefail
-          LETZTER="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+          # Abruffehler sind Abbruch, keine leere Historie (Codacy-Review): sonst koennte
+          # ein bereits benutzter Tag erneut gewaehlt oder der versionCode zurueckgesetzt
+          # werden. Nur eine erfolgreich bestaetigt leere Liste ist der Erstrelease-Fall.
+          LETZTER="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // empty')"
           if [ -n "${TAG:-}" ]; then
             VERSION="${TAG#v}"
           elif [ -n "${LETZTER:-}" ]; then
@@ -40,10 +49,14 @@ jobs:
           fi
           CODE=1
           if [ -n "${LETZTER:-}" ]; then
-            NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes' 2>/dev/null || true)"
+            NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes')"
             VORHER="${NOTIZ##*versionCode }"
             VORHER="${VORHER%%[!0-9]*}"
-            if [ -n "$VORHER" ]; then CODE=$(( VORHER + 1 )); fi
+            if [ -z "$VORHER" ]; then
+              echo "::error::versionCode aus den Notizen von $LETZTER nicht lesbar - Abbruch statt Rueckfall auf 1 (Codacy-Review: nicht-monoton)." >&2
+              exit 1
+            fi
+            CODE=$(( VORHER + 1 ))
           fi
           echo "NEUE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "NEUER_CODE=$CODE" >> "$GITHUB_ENV"
