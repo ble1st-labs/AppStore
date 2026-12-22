@@ -72,7 +72,7 @@ jobs:
               echo "::error::Der versionCode-Marker in den Notizen von $LETZTER ('$WORT') ist keine gueltige ganze Zahl - Abbruch (Codacy-Review)." >&2
               exit 1
             fi
-            CODE=$(( ${WORT%%[!0-9]*} + 1 ))
+            CODE=$(( 10#${WORT%%[!0-9]*} + 1 ))
           fi
           echo "RELEASE_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
