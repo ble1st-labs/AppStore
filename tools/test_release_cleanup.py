@@ -294,6 +294,24 @@ class NaechsteVersionTest(unittest.TestCase):
         self.assertNotIn("RELEASE_VERSION_NAME", env)
         self.assertNotIn("RELEASE_VERSION_CODE", env)
 
+    def test_ungueltiger_letzter_marker_bricht_ab(self):
+        # Codacy-Haertung: Zaehlt das LETZTE Vorkommen des Markers, nicht das
+        # letzte gueltige - ein ungueltiger spaeterer Marker darf nicht still
+        # durch einen aelteren ersetzt werden.
+        ergebnis, env = self.run_version(
+            tags="v0.1", noten="versionCode 41 und spaeter versionCode abc")
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
+
+    def test_notiz_mit_fremder_zahl_ohne_marker_bricht_ab(self):
+        # Codacy-Haertung: Eine beliebige Zahl ohne 'versionCode'-Marker (etwa
+        # eine Jahreszahl) darf nicht als versionCode durchgehen.
+        ergebnis, env = self.run_version(tags="v0.1", noten="2026: Release ohne Marker")
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
+
     def test_abruffehler_der_historie_bricht_ab(self):
         # Codacy-Haertung: Ein API-Fehler ist kein Erstrelease, sonst koennte
         # ein bereits benutzter Tag erneut gewaehlt werden.

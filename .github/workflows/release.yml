@@ -9,6 +9,11 @@ on:
 # letzten Release lesen und dieselbe Version bzw. denselben Tag erzeugen.
 concurrency:
   group: release
+  # Ohne queue haelt GitHub pro Gruppe nur EINEN wartenden Run bereit - jeder
+  # neuere verwirft ihn, schnelle Tag-Pushs blieben so ohne Release. queue: max
+  # laesst bis zu 100 Laeufe warten (Codacy-Review); dafuer muss
+  # cancel-in-progress false bleiben.
+  queue: max
   cancel-in-progress: false
 
 permissions:
@@ -50,13 +55,24 @@ jobs:
           CODE=1
           if [ -n "${LETZTER:-}" ]; then
             NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes')"
-            VORHER="${NOTIZ##*versionCode }"
-            VORHER="${VORHER%%[!0-9]*}"
-            if [ -z "$VORHER" ]; then
-              echo "::error::versionCode aus den Notizen von $LETZTER nicht lesbar - Abbruch statt Rueckfall auf 1 (Codacy-Review: nicht-monoton)." >&2
+            # Expliziter Marker statt Textschnipserei (Codacy-Review): Ohne
+            # 'versionCode <Zahl>' koennte eine beliebige Zahl aus den Notizen
+            # (etwa eine Jahreszahl) als Code durchgehen. Es zaehlt das LETZTE
+            # Vorkommen des Markers: Ist dessen Wert keine gueltige ganze Zahl,
+            # bricht der Lauf ab - ein ungueltiger letzter Marker darf nicht
+            # still durch einen aelteren ersetzt werden.
+            if ! grep -q 'versionCode ' <<<"$NOTIZ"; then
+              echo "::error::Kein versionCode-Marker in den Notizen von $LETZTER - Abbruch statt Rueckfall auf 1 (Codacy-Review)." >&2
               exit 1
             fi
-            CODE=$(( VORHER + 1 ))
+            REST="${NOTIZ##*versionCode }"
+            WORT="${REST%%[[:space:]]*}"
+            MUSTER='^[0-9]+[),.;:]*$'
+            if ! [[ "$WORT" =~ $MUSTER ]]; then
+              echo "::error::Der versionCode-Marker in den Notizen von $LETZTER ('$WORT') ist keine gueltige ganze Zahl - Abbruch (Codacy-Review)." >&2
+              exit 1
+            fi
+            CODE=$(( ${WORT%%[!0-9]*} + 1 ))
           fi
           echo "RELEASE_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
