@@ -58,8 +58,8 @@ jobs:
             fi
             CODE=$(( VORHER + 1 ))
           fi
-          echo "NEUE_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "NEUER_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "Release-Version: $VERSION (versionCode $CODE)"
       - uses: actions/setup-java@v4
         with:
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           cd app/build/outputs/apk/release
-          VERSION="${NEUE_VERSION:?Version-Schritt hat NEUE_VERSION nicht gesetzt}"
+          VERSION="${RELEASE_VERSION_NAME:?Version-Schritt hat RELEASE_VERSION_NAME nicht gesetzt}"
           # Sprechender Name statt app-release.apk: so heisst das Asset im Release wie die App.
           APK=$(ls *.apk | head -1)
           mv "$APK" "$APP_NAME-$VERSION.apk"
@@ -158,8 +158,8 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
-          VERSION="${NEUE_VERSION:?Version-Schritt hat NEUE_VERSION nicht gesetzt}"
-          CODE="${NEUER_CODE:?Version-Schritt hat NEUER_CODE nicht gesetzt}"
+          VERSION="${RELEASE_VERSION_NAME:?Version-Schritt hat RELEASE_VERSION_NAME nicht gesetzt}"
+          CODE="${RELEASE_VERSION_CODE:?Version-Schritt hat RELEASE_VERSION_CODE nicht gesetzt}"
           [ -n "${TAG:-}" ] || TAG="v$VERSION"
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           SUMS=app/build/outputs/apk/release/SHA256SUMS
