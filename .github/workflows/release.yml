@@ -114,8 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           cd app/build/outputs/apk/release
-          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' "$GITHUB_WORKSPACE/app/build.gradle.kts" | head -1)
-          [ -n "$VERSION" ] || { echo "versionName nicht lesbar" >&2; exit 1; }
+          VERSION="${NEUE_VERSION:?Version-Schritt hat NEUE_VERSION nicht gesetzt}"
           # Sprechender Name statt app-release.apk: so heisst das Asset im Release wie die App.
           APK=$(ls *.apk | head -1)
           mv "$APK" "$APP_NAME-$VERSION.apk"
