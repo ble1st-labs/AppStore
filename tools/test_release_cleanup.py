@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Tests für den Veröffentlichen-Schritt in `.github/workflows/release.yml`.
 
-Der Schritt lädt das APK hoch und räumt danach fremd benannte APKs aus demselben
-Release weg. Beides wird hier mit einem `gh`-Stub ausgeführt, damit Reihenfolge,
+Der Schritt lädt das APK unter einem einmaligen Namen hoch (kein --clobber-Fenster:
+das alte gleichnamige APK darf erst entfernt werden, wenn der neue Stand steht),
+räumt danach alle APKs aus demselben Release weg und wechselt erst dann auf den
+finalen Namen. Beides wird hier mit einem `gh`-Stub ausgeführt, damit Reihenfolge,
 Namensbehandlung und Fehlerfälle ohne Netz und ohne echtes Release geprüft sind.
 
 Aufruf: python3 -m unittest discover -s tools -p 'test_*.py'   (aus dem Repo-Wurzelverzeichnis)
@@ -19,6 +21,9 @@ REPO_DIR = os.path.dirname(TOOLS_DIR)
 RELEASE_WORKFLOW = os.path.join(REPO_DIR, ".github/workflows/release.yml")
 PUBLISH_STEP = "GitHub-Release veroeffentlichen"
 APK_NAME = "appstore-0.1.apk"
+RUN_ID = "4242"
+RUN_ATTEMPT = "3"
+TMP_NAME = f"neu-{RUN_ID}-{RUN_ATTEMPT}-{APK_NAME}"
 
 GH_STUB = """#!/usr/bin/env bash
 set -uo pipefail
@@ -89,6 +94,8 @@ class ReleaseCleanupTest(unittest.TestCase):
                 "TAG": "",
                 "GITHUB_SHA": "abc123",
                 "GITHUB_REPOSITORY": "ble1st-labs/AppStore",
+                "GITHUB_RUN_ID": RUN_ID,
+                "GITHUB_RUN_ATTEMPT": RUN_ATTEMPT,
             })
             skript = publish_script()
             ergebnis = subprocess.run(  # nosec
@@ -120,23 +127,39 @@ class ReleaseCleanupTest(unittest.TestCase):
     def test_fremdes_apk_wird_nach_dem_upload_entfernt(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "app-release.apk", "SHA256SUMS"])
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual(["app-release.apk"], self.deletes(aufrufe))
-        self.assertEqual(1, len(self.uploads(aufrufe)))
+        self.assertEqual([APK_NAME, "app-release.apk", TMP_NAME], self.deletes(aufrufe))
+        self.assertEqual(2, len(self.uploads(aufrufe)))
+        self.assertIn("#" + TMP_NAME, self.uploads(aufrufe)[0],
+                      "Erster Upload muss unter dem einmaligen Namen laufen")
         self.assertLess(aufrufe.index(self.uploads(aufrufe)[0]),
                         aufrufe.index(next(a for a in aufrufe if "delete-asset" in a)),
                         "Upload muss vor dem Aufraeumen passieren, sonst hat das Release kurz kein APK")
+        # Erst wenn der neue Stand steht (unter TMP), wird das alte gleichnamige APK
+        # entfernt - und erst danach auf den finalen Namen gewechselt.
+        pos_tmp_upload = aufrufe.index(self.uploads(aufrufe)[0])
+        pos_altes_apk = aufrufe.index(next(a for a in aufrufe if "delete-asset" in a and APK_NAME in a))
+        pos_final_upload = aufrufe.index(self.uploads(aufrufe)[1])
+        pos_tmp_delete = aufrufe.index(next(a for a in aufrufe if "delete-asset" in a and TMP_NAME in a))
+        self.assertLess(pos_tmp_upload, pos_altes_apk)
+        self.assertLess(pos_altes_apk, pos_final_upload)
+        self.assertLess(pos_final_upload, pos_tmp_delete)
+        self.assertNotIn("#", self.uploads(aufrufe)[1].split()[-2],
+                         "Finaler Upload traegt den normalen Asset-Namen")
 
     def test_ohne_fremdes_apk_wird_nichts_geloescht(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "SHA256SUMS"])
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual([], self.deletes(aufrufe))
-        self.assertEqual(1, len(self.uploads(aufrufe)))
+        # Das alte gleichnamige APK und das temporaere fallen; Checksummen bleiben.
+        self.assertEqual([APK_NAME, TMP_NAME], self.deletes(aufrufe))
+        self.assertEqual(2, len(self.uploads(aufrufe)))
 
     def test_fehlende_assetliste_bricht_ab_und_loescht_nichts(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "app-release.apk"], view_fails=True)
         self.assertNotEqual(0, ergebnis.returncode)
         self.assertIn("nicht lesbar", ergebnis.stderr)
         self.assertEqual([], self.deletes(aufrufe))
+        self.assertEqual(1, len(self.uploads(aufrufe)),
+                         "Vor dem Abbruch steht nur der TMP-Upload - das alte APK ist noch da")
 
     def test_neues_release_wird_angelegt_statt_aufgeraeumt(self):
         ergebnis, aufrufe = self.run_step([], release_exists=False)
@@ -148,17 +171,19 @@ class ReleaseCleanupTest(unittest.TestCase):
     def test_name_mit_leerzeichen_bleibt_ein_asset(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "mein apk-0.1.apk", "SHA256SUMS"])
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual(["mein apk-0.1.apk"], self.deletes(aufrufe))
+        self.assertEqual([APK_NAME, "mein apk-0.1.apk", TMP_NAME], self.deletes(aufrufe))
 
     def test_sums_und_nicht_apk_assets_bleiben(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "mapping.txt", "SHA256SUMS"])
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual([], self.deletes(aufrufe))
+        self.assertEqual([APK_NAME, TMP_NAME], self.deletes(aufrufe))
+        self.assertFalse(any("mapping.txt" in a for a in aufrufe if "delete-asset" in a))
 
     def test_nur_fremder_name_im_release_wird_ersetzt(self):
         ergebnis, aufrufe = self.run_step([APK_NAME], apk_name="app-release.apk")
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual([APK_NAME], self.deletes(aufrufe))
+        tmp = TMP_NAME.replace(APK_NAME, "app-release.apk")
+        self.assertEqual([APK_NAME, tmp], self.deletes(aufrufe))
 
 
 if __name__ == "__main__":
