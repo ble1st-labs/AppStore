@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Tests für den Veröffentlichen-Schritt in `.github/workflows/release.yml`.
 
-Der Schritt lädt das APK unter einem einmaligen Namen hoch (kein --clobber-Fenster:
-das alte gleichnamige APK darf erst entfernt werden, wenn der neue Stand steht),
-räumt danach alle APKs aus demselben Release weg und wechselt erst dann auf den
-finalen Namen. Beides wird hier mit einem `gh`-Stub ausgeführt, damit Reihenfolge,
+Der Schritt lädt das APK physisch unter einem einmaligen Dateinamen hoch (kein
+--clobber-Fenster: das alte gleichnamige APK darf erst entfernt werden, wenn der
+neue Stand steht - ein #-Label würde den Asset-Namen nicht ändern), räumt danach
+alle APKs aus demselben Release weg und wechselt erst dann auf den finalen Namen. Beides wird hier mit einem `gh`-Stub ausgeführt, damit Reihenfolge,
 Namensbehandlung und Fehlerfälle ohne Netz und ohne echtes Release geprüft sind.
 
 Aufruf: python3 -m unittest discover -s tools -p 'test_*.py'   (aus dem Repo-Wurzelverzeichnis)
@@ -129,7 +129,7 @@ class ReleaseCleanupTest(unittest.TestCase):
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
         self.assertEqual([APK_NAME, "app-release.apk", TMP_NAME], self.deletes(aufrufe))
         self.assertEqual(2, len(self.uploads(aufrufe)))
-        self.assertIn("#" + TMP_NAME, self.uploads(aufrufe)[0],
+        self.assertIn(TMP_NAME, self.uploads(aufrufe)[0],
                       "Erster Upload muss unter dem einmaligen Namen laufen")
         self.assertLess(aufrufe.index(self.uploads(aufrufe)[0]),
                         aufrufe.index(next(a for a in aufrufe if "delete-asset" in a)),
@@ -143,8 +143,9 @@ class ReleaseCleanupTest(unittest.TestCase):
         self.assertLess(pos_tmp_upload, pos_altes_apk)
         self.assertLess(pos_altes_apk, pos_final_upload)
         self.assertLess(pos_final_upload, pos_tmp_delete)
-        self.assertNotIn("#", self.uploads(aufrufe)[1].split()[-2],
-                         "Finaler Upload traegt den normalen Asset-Namen")
+        self.assertNotIn("#", self.uploads(aufrufe)[1], "Finaler Upload traegt keine Umbenennung")
+        self.assertNotIn("SHA256SUMS", self.uploads(aufrufe)[0],
+                         "Checksummen laufen nur im Finalschritt - sonst schlagen sie am bestehenden Asset fehl")
 
     def test_ohne_fremdes_apk_wird_nichts_geloescht(self):
         ergebnis, aufrufe = self.run_step([APK_NAME, "SHA256SUMS"])
