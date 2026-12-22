@@ -74,8 +74,13 @@ jobs:
             fi
             CODE=$(( 10#${WORT%%[!0-9]*} + 1 ))
           fi
+          # Fuer Dateinamen bereinigen: Ein Tag darf '/' oder '#' enthalten - '/'
+          # wuerde im APK-Namen einen Pfad erzeugen, '#' beim Upload als Label-
+          # Trenner wirken (Codacy-Review). Tag und Notizen nutzen die Original-Version.
+          DATEI_VERSION="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9.-' '-')"
           echo "RELEASE_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "DATEI_VERSION=$DATEI_VERSION" >> "$GITHUB_ENV"
           echo "Release-Version: $VERSION (versionCode $CODE)"
       - uses: actions/setup-java@v4
         with:
@@ -143,10 +148,12 @@ jobs:
         run: |
           set -euo pipefail
           cd app/build/outputs/apk/release
-          VERSION="${RELEASE_VERSION_NAME:?Version-Schritt hat RELEASE_VERSION_NAME nicht gesetzt}"
+          DATEI_VERSION="${DATEI_VERSION:?Version-Schritt hat DATEI_VERSION nicht gesetzt}"
           # Sprechender Name statt app-release.apk: so heisst das Asset im Release wie die App.
+          # Bereinigte Version: '/' oder '#' aus einem Tag waeren im Dateinamen Pfad bzw.
+          # Upload-Label (Codacy-Review).
           APK=$(ls *.apk | head -1)
-          mv "$APK" "$APP_NAME-$VERSION.apk"
+          mv "$APK" "$APP_NAME-$DATEI_VERSION.apk"
           sha256sum -- *.apk > SHA256SUMS
           cat SHA256SUMS
           MAP="../../../mapping/release/mapping.txt"
