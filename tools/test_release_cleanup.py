@@ -286,6 +286,15 @@ class NaechsteVersionTest(unittest.TestCase):
         self.assertEqual("2.0", env["RELEASE_VERSION_NAME"])
         self.assertEqual("8", env["RELEASE_VERSION_CODE"])
 
+    def test_tag_mit_sonderzeichen_bereinigt_den_dateinamen(self):
+        # Codacy-Haertung: Ein Tag darf '/' und '#' enthalten - im Dateinamen
+        # waere '/' ein Pfad und '#' ein Upload-Label. Tag, Titel und Notizen
+        # nutzen weiter die Original-Version.
+        ergebnis, env = self.run_version(tag_env="v0.2/beta#1")
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("0.2/beta#1", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("0.2-beta-1", env["DATEI_VERSION"])
+
     def test_notiz_ohne_versioncode_bricht_ab(self):
         # Codacy-Haertung: Bei vorhandenem Vorrelease darf ein unlesbarer
         # versionCode nicht still auf 1 zurueckfallen (nicht-monoton).
