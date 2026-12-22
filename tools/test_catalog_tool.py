@@ -63,7 +63,7 @@ def metadata(target, signer):
 class ZielDateiTest(unittest.TestCase):
     def test_zieldatei_ist_lesbar_und_vollstaendig(self):
         targets = catalog_tool.load_targets()
-        self.assertEqual(8, len(targets))
+        self.assertEqual(9, len(targets))
         self.assertEqual(["vigil"], [t["id"] for t in targets if t["signer"] != "appstore"])
         for target in targets:
             self.assertIn(target["source"], ("release", "artifact"))
@@ -71,7 +71,7 @@ class ZielDateiTest(unittest.TestCase):
 
     def test_zieldatei_stimmt_mit_der_app_ueberein(self):
         targets, vigil_pin = kotlin_targets()
-        self.assertEqual(8, len(targets), "InstallTargets.kt nicht lesbar?")
+        self.assertEqual(9, len(targets), "InstallTargets.kt nicht lesbar?")
         self.assertIsNotNone(vigil_pin, "VIGIL_SIGNER_SHA256 fehlt in InstallTargets.kt")
         by_package = {t["packageName"]: t for t in catalog_tool.load_targets()}
         self.assertEqual({t["packageName"] for t in targets}, set(by_package))
@@ -83,7 +83,7 @@ class ZielDateiTest(unittest.TestCase):
         vigil = by_package["de.ble1st.vigil"]
         self.assertEqual(vigil_pin, vigil["signer"], "Vigil-Pin in JSON und Kotlin weichen ab")
         suits = [t for t in by_package.values() if t["signer"] == "appstore"]
-        self.assertEqual(7, len(suits), "Alle Ziele außer Vigil teilen den Store-Schlüssel")
+        self.assertEqual(8, len(suits), "Alle Ziele außer Vigil teilen den Store-Schlüssel")
 
     def test_alle_ziele_sind_im_manifest_sichtbar(self):
         with open(MANIFEST, encoding="utf-8") as f:

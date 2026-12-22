@@ -29,7 +29,6 @@
         <package android:name="de.ble1st.silberling" />
         <package android:name="de.ble1st.telefon" />
         <package android:name="de.ble1st.vigil" />
-        <package android:name="de.ble1st.warden" />
     </queries>
 
     <application

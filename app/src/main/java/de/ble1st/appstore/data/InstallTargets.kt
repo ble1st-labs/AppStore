@@ -47,6 +47,7 @@ object InstallTargets {
         InstallTarget("kalender", "Kalender", "de.ble1st.kalender", "ble1st-labs/Kalender", SignerSource.APPSTORE),
         InstallTarget("nachrichten", "Nachrichten", "de.ble1st.nachrichten", "ble1st-labs/Nachrichten", SignerSource.APPSTORE),
         InstallTarget("netzwerkzeug", "Netzwerkzeug", "de.ble1st.netzwerkzeug", "ble1st-labs/Netzwerkzeug", SignerSource.APPSTORE),
+        InstallTarget("silberling", "Silberling", "de.ble1st.silberling", "ble1st-labs/Silberling", SignerSource.APPSTORE),
         InstallTarget("telefon", "Telefon", "de.ble1st.telefon", "ble1st-labs/Telefon", SignerSource.APPSTORE),
         InstallTarget("vigil", "Vigil", "de.ble1st.vigil", "ble1st-labs/vigil", SignerSource.PINNED, VIGIL_SIGNER_SHA256),
     )
