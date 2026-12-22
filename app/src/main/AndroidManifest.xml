@@ -32,6 +32,7 @@
     </queries>
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:name=".AppStoreApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
