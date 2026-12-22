@@ -112,8 +112,8 @@ class ReleaseCleanupTest(unittest.TestCase):
                 "GITHUB_REPOSITORY": "ble1st-labs/AppStore",
                 "GITHUB_RUN_ID": RUN_ID,
                 "GITHUB_RUN_ATTEMPT": RUN_ATTEMPT,
-                "NEUE_VERSION": "0.1",
-                "NEUER_CODE": "1",
+                "RELEASE_VERSION_NAME": "0.1",
+                "RELEASE_VERSION_CODE": "1",
             })
             skript = publish_script()
             ergebnis = subprocess.run(  # nosec
@@ -264,43 +264,43 @@ class NaechsteVersionTest(unittest.TestCase):
     def test_ohne_release_gilt_die_basisversion(self):
         ergebnis, env = self.run_version()
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual("0.1", env["NEUE_VERSION"])
-        self.assertEqual("1", env["NEUER_CODE"])
+        self.assertEqual("0.1", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("1", env["RELEASE_VERSION_CODE"])
 
     def test_letztes_release_wird_hochgezaehlt(self):
         noten = "Signierter Release-Build aus der CI: Version 0.1 (versionCode 7), Commit abc."
         ergebnis, env = self.run_version(tags="v0.1", noten=noten)
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual("0.2", env["NEUE_VERSION"])
-        self.assertEqual("8", env["NEUER_CODE"])
+        self.assertEqual("0.2", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("8", env["RELEASE_VERSION_CODE"])
 
     def test_dreistellige_version_zaehlt_die_letzte_stelle(self):
         ergebnis, env = self.run_version(tags="v1.2.3", noten="(versionCode 41)")
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual("1.2.4", env["NEUE_VERSION"])
-        self.assertEqual("42", env["NEUER_CODE"])
+        self.assertEqual("1.2.4", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("42", env["RELEASE_VERSION_CODE"])
 
     def test_tag_push_gewinnt(self):
         ergebnis, env = self.run_version(tags="v0.1", noten="(versionCode 7)", tag_env="v2.0")
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
-        self.assertEqual("2.0", env["NEUE_VERSION"])
-        self.assertEqual("8", env["NEUER_CODE"])
+        self.assertEqual("2.0", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("8", env["RELEASE_VERSION_CODE"])
 
     def test_notiz_ohne_versioncode_bricht_ab(self):
         # Codacy-Haertung: Bei vorhandenem Vorrelease darf ein unlesbarer
         # versionCode nicht still auf 1 zurueckfallen (nicht-monoton).
         ergebnis, env = self.run_version(tags="v0.1", noten="Notizen ohne Code")
         self.assertNotEqual(0, ergebnis.returncode)
-        self.assertNotIn("NEUE_VERSION", env)
-        self.assertNotIn("NEUER_CODE", env)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
 
     def test_abruffehler_der_historie_bricht_ab(self):
         # Codacy-Haertung: Ein API-Fehler ist kein Erstrelease, sonst koennte
         # ein bereits benutzter Tag erneut gewaehlt werden.
         ergebnis, env = self.run_version(list_failt=True)
         self.assertNotEqual(0, ergebnis.returncode)
-        self.assertNotIn("NEUE_VERSION", env)
-        self.assertNotIn("NEUER_CODE", env)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
 
 
 if __name__ == "__main__":
