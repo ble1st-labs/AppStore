@@ -15,6 +15,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Naechste Version automatisch ableiten: Beim Tag-Push zaehlt der Tag, sonst
+      # erhoeht der Lauf die letzte Stelle des letzten Release-Tags (0.1 -> 0.2)
+      # und den versionCode aus den Release-Notizen. Ohne bisheriges Release gilt
+      # die Basisversion - jeder Lauf macht damit ein NEUES Release statt immer
+      # wieder in dasselbe zu schreiben.
+      - name: Naechste Version bestimmen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          BASIS_VERSION: "0.1"
+        run: |
+          set -euo pipefail
+          LETZTER="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+          if [ -n "${TAG:-}" ]; then
+            VERSION="${TAG#v}"
+          elif [ -n "${LETZTER:-}" ]; then
+            BASIS="${LETZTER#v}"
+            IFS='.' read -r -a TEILE <<< "$BASIS"
+            TEILE[${#TEILE[@]}-1]=$(( ${TEILE[${#TEILE[@]}-1]} + 1 ))
+            VERSION="$(IFS=.; echo "${TEILE[*]}")"
+          else
+            VERSION="$BASIS_VERSION"
+          fi
+          CODE=1
+          if [ -n "${LETZTER:-}" ]; then
+            NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes' 2>/dev/null || true)"
+            VORHER="${NOTIZ##*versionCode }"
+            VORHER="${VORHER%%[!0-9]*}"
+            if [ -n "$VORHER" ]; then CODE=$(( VORHER + 1 )); fi
+          fi
+          echo "NEUE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "NEUER_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "Release-Version: $VERSION (versionCode $CODE)"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -81,8 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           cd app/build/outputs/apk/release
-          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' "$GITHUB_WORKSPACE/app/build.gradle.kts" | head -1)
-          [ -n "$VERSION" ] || { echo "versionName nicht lesbar" >&2; exit 1; }
+          VERSION="${NEUE_VERSION:?Version-Schritt hat NEUE_VERSION nicht gesetzt}"
           # Sprechender Name statt app-release.apk: so heisst das Asset im Release wie die App.
           APK=$(ls *.apk | head -1)
           mv "$APK" "$APP_NAME-$VERSION.apk"
@@ -113,9 +145,8 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
-          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
-          CODE=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
-          [ -n "$VERSION" ] || { echo "versionName nicht lesbar" >&2; exit 1; }
+          VERSION="${NEUE_VERSION:?Version-Schritt hat NEUE_VERSION nicht gesetzt}"
+          CODE="${NEUER_CODE:?Version-Schritt hat NEUER_CODE nicht gesetzt}"
           [ -n "${TAG:-}" ] || TAG="v$VERSION"
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           SUMS=app/build/outputs/apk/release/SHA256SUMS

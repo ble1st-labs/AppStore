@@ -28,7 +28,19 @@ TMP_NAME = f"neu-{RUN_ID}-{RUN_ATTEMPT}-{APK_NAME}"
 GH_STUB = """#!/usr/bin/env bash
 set -uo pipefail
 echo "$*" >> "$GH_LOG"
+if [ "${1:-} ${2:-}" = "release list" ]; then
+  [ -f "${GH_TAGS:-}" ] && cat "$GH_TAGS"
+  exit 0
+fi
 if [ "${1:-} ${2:-}" = "release view" ]; then
+  # '--json notes': der Notiz-Wert steht nach --json, deshalb erst ganz nach
+  # 'notes' scannen und erst danach in den Assets-Zweig fallen.
+  for arg in "$@"; do
+    if [ "$arg" = "notes" ]; then
+      [ -f "${GH_NOTEN:-}" ] && cat "$GH_NOTEN"
+      exit 0
+    fi
+  done
   for arg in "$@"; do
     if [ "$arg" = "--json" ]; then
       if [ "${GH_VIEW_FAILT:-0}" = "1" ]; then
@@ -96,6 +108,8 @@ class ReleaseCleanupTest(unittest.TestCase):
                 "GITHUB_REPOSITORY": "ble1st-labs/AppStore",
                 "GITHUB_RUN_ID": RUN_ID,
                 "GITHUB_RUN_ATTEMPT": RUN_ATTEMPT,
+                "NEUE_VERSION": "0.1",
+                "NEUER_CODE": "1",
             })
             skript = publish_script()
             ergebnis = subprocess.run(  # nosec
@@ -185,6 +199,93 @@ class ReleaseCleanupTest(unittest.TestCase):
         self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
         tmp = TMP_NAME.replace(APK_NAME, "app-release.apk")
         self.assertEqual([APK_NAME, tmp], self.deletes(aufrufe))
+
+
+VERSION_STEP = "Naechste Version bestimmen"
+
+
+def version_script():
+    with open(RELEASE_WORKFLOW, encoding="utf-8") as datei:
+        doc = yaml.safe_load(datei)
+    for job in doc["jobs"].values():
+        for step in job.get("steps", []):
+            if step.get("name") == VERSION_STEP:
+                return step["run"]
+    raise AssertionError(f"Schritt {VERSION_STEP} fehlt in release.yml")
+
+
+class NaechsteVersionTest(unittest.TestCase):
+    """Der Versionsschritt leitet die Release-Version ab, statt sie starr aus der
+    build.gradle.kts zu lesen: ohne bisheriges Release die Basisversion, sonst die
+    letzte Stelle des letzten Release-Tags hochgezaehlt und der versionCode aus den
+    Notizen des letzten Releases um eins erhoeht. Ein Tag-Push gewinnt vor allem."""
+
+    def run_version(self, tags="", noten="", tag_env="", basis="0.1"):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = os.path.join(tmp, "bin")
+            os.makedirs(bin_dir)
+            tags_datei = os.path.join(tmp, "tags.txt")
+            noten_datei = os.path.join(tmp, "noten.txt")
+            env_datei = os.path.join(tmp, "github.env")
+            open(tags_datei, "w", encoding="utf-8").write(tags + ("\n" if tags else ""))
+            open(noten_datei, "w", encoding="utf-8").write(noten)
+            open(env_datei, "w", encoding="utf-8").close()
+            log = os.path.join(tmp, "gh.log")
+            open(log, "w", encoding="utf-8").close()
+            gh = os.path.join(bin_dir, "gh")
+            with open(gh, "w", encoding="utf-8") as f:
+                f.write(GH_STUB)
+            os.chmod(gh, 0o500)
+            umgebung = dict(os.environ)
+            umgebung.update({
+                "PATH": bin_dir + os.pathsep + umgebung.get("PATH", ""),
+                "GH_LOG": log,
+                "GH_TAGS": tags_datei,
+                "GH_NOTEN": noten_datei,
+                "GITHUB_ENV": env_datei,
+                "GITHUB_REPOSITORY": "ble1st-labs/AppStore",
+                "TAG": tag_env,
+                "BASIS_VERSION": basis,
+            })
+            ergebnis = subprocess.run(  # nosec
+                ["bash", "-c", version_script()],
+                cwd=tmp, env=umgebung, capture_output=True, text=True,
+            )
+            with open(env_datei, encoding="utf-8") as f:
+                env = dict(zeile.split("=", 1) for zeile in f.read().splitlines() if "=" in zeile)
+            return ergebnis, env
+
+    def test_ohne_release_gilt_die_basisversion(self):
+        ergebnis, env = self.run_version()
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("0.1", env["NEUE_VERSION"])
+        self.assertEqual("1", env["NEUER_CODE"])
+
+    def test_letztes_release_wird_hochgezaehlt(self):
+        noten = "Signierter Release-Build aus der CI: Version 0.1 (versionCode 7), Commit abc."
+        ergebnis, env = self.run_version(tags="v0.1", noten=noten)
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("0.2", env["NEUE_VERSION"])
+        self.assertEqual("8", env["NEUER_CODE"])
+
+    def test_dreistellige_version_zaehlt_die_letzte_stelle(self):
+        ergebnis, env = self.run_version(tags="v1.2.3", noten="(versionCode 41)")
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("1.2.4", env["NEUE_VERSION"])
+        self.assertEqual("42", env["NEUER_CODE"])
+
+    def test_tag_push_gewinnt(self):
+        ergebnis, env = self.run_version(tags="v0.1", noten="(versionCode 7)", tag_env="v2.0")
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("2.0", env["NEUE_VERSION"])
+        self.assertEqual("8", env["NEUER_CODE"])
+
+    def test_notiz_ohne_versioncode_faellt_auf_1_zurueck(self):
+        ergebnis, env = self.run_version(tags="v0.1", noten="Notizen ohne Code")
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("0.2", env["NEUE_VERSION"])
+        self.assertEqual("1", env["NEUER_CODE"])
 
 
 if __name__ == "__main__":

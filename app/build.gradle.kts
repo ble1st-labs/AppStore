@@ -74,8 +74,11 @@ android {
         applicationId = "de.ble1st.appstore"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // Release-Builds erhalten Version und versionCode aus dem Workflow (Schritt
+        // "Naechste Version bestimmen" in .github/workflows/release.yml); lokale
+        // Builds nutzen die Basiswerte.
+        versionCode = System.getenv("RELEASE_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("RELEASE_VERSION_NAME") ?: "0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
