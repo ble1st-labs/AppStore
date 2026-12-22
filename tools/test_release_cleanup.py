@@ -37,10 +37,11 @@ if [ "${1:-} ${2:-}" = "release list" ]; then
   exit 0
 fi
 if [ "${1:-} ${2:-}" = "release view" ]; then
-  # '--json notes': der Notiz-Wert steht nach --json, deshalb erst ganz nach
-  # 'notes' scannen und erst danach in den Assets-Zweig fallen.
+  # '--json body': die Notizen stehen in 'body' (gh release view kennt kein
+  # Feld 'notes'), deshalb erst nach 'body' scannen und erst danach in den
+  # Assets-Zweig fallen.
   for arg in "$@"; do
-    if [ "$arg" = "notes" ]; then
+    if [ "$arg" = "body" ] || [ "$arg" = "notes" ]; then
       [ -f "${GH_NOTEN:-}" ] && cat "$GH_NOTEN"
       exit 0
     fi

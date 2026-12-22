@@ -54,7 +54,7 @@ jobs:
           fi
           CODE=1
           if [ -n "${LETZTER:-}" ]; then
-            NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes')"
+            NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json body --jq '.body')"
             # Expliziter Marker statt Textschnipserei (Codacy-Review): Ohne
             # 'versionCode <Zahl>' koennte eine beliebige Zahl aus den Notizen
             # (etwa eine Jahreszahl) als Code durchgehen. Es zaehlt das LETZTE
