@@ -9,6 +9,11 @@ on:
 # letzten Release lesen und dieselbe Version bzw. denselben Tag erzeugen.
 concurrency:
   group: release
+  # Ohne queue haelt GitHub pro Gruppe nur EINEN wartenden Run bereit - jeder
+  # neuere verwirft ihn, schnelle Tag-Pushs blieben so ohne Release. queue: max
+  # laesst bis zu 100 Laeufe warten (Codacy-Review); dafuer muss
+  # cancel-in-progress false bleiben.
+  queue: max
   cancel-in-progress: false
 
 permissions:
@@ -50,16 +55,32 @@ jobs:
           CODE=1
           if [ -n "${LETZTER:-}" ]; then
             NOTIZ="$(gh release view "$LETZTER" --repo "$GITHUB_REPOSITORY" --json notes --jq '.notes')"
-            VORHER="${NOTIZ##*versionCode }"
-            VORHER="${VORHER%%[!0-9]*}"
-            if [ -z "$VORHER" ]; then
-              echo "::error::versionCode aus den Notizen von $LETZTER nicht lesbar - Abbruch statt Rueckfall auf 1 (Codacy-Review: nicht-monoton)." >&2
+            # Expliziter Marker statt Textschnipserei (Codacy-Review): Ohne
+            # 'versionCode <Zahl>' koennte eine beliebige Zahl aus den Notizen
+            # (etwa eine Jahreszahl) als Code durchgehen. Es zaehlt das LETZTE
+            # Vorkommen des Markers: Ist dessen Wert keine gueltige ganze Zahl,
+            # bricht der Lauf ab - ein ungueltiger letzter Marker darf nicht
+            # still durch einen aelteren ersetzt werden.
+            if ! grep -q 'versionCode ' <<<"$NOTIZ"; then
+              echo "::error::Kein versionCode-Marker in den Notizen von $LETZTER - Abbruch statt Rueckfall auf 1 (Codacy-Review)." >&2
               exit 1
             fi
-            CODE=$(( VORHER + 1 ))
+            REST="${NOTIZ##*versionCode }"
+            WORT="${REST%%[[:space:]]*}"
+            MUSTER='^[0-9]+[),.;:]*$'
+            if ! [[ "$WORT" =~ $MUSTER ]]; then
+              echo "::error::Der versionCode-Marker in den Notizen von $LETZTER ('$WORT') ist keine gueltige ganze Zahl - Abbruch (Codacy-Review)." >&2
+              exit 1
+            fi
+            CODE=$(( 10#${WORT%%[!0-9]*} + 1 ))
           fi
+          # Fuer Dateinamen bereinigen: Ein Tag darf '/' oder '#' enthalten - '/'
+          # wuerde im APK-Namen einen Pfad erzeugen, '#' beim Upload als Label-
+          # Trenner wirken (Codacy-Review). Tag und Notizen nutzen die Original-Version.
+          DATEI_VERSION="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9.-' '-')"
           echo "RELEASE_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "DATEI_VERSION=$DATEI_VERSION" >> "$GITHUB_ENV"
           echo "Release-Version: $VERSION (versionCode $CODE)"
       - uses: actions/setup-java@v4
         with:
@@ -127,10 +148,12 @@ jobs:
         run: |
           set -euo pipefail
           cd app/build/outputs/apk/release
-          VERSION="${RELEASE_VERSION_NAME:?Version-Schritt hat RELEASE_VERSION_NAME nicht gesetzt}"
+          DATEI_VERSION="${DATEI_VERSION:?Version-Schritt hat DATEI_VERSION nicht gesetzt}"
           # Sprechender Name statt app-release.apk: so heisst das Asset im Release wie die App.
+          # Bereinigte Version: '/' oder '#' aus einem Tag waeren im Dateinamen Pfad bzw.
+          # Upload-Label (Codacy-Review).
           APK=$(ls *.apk | head -1)
-          mv "$APK" "$APP_NAME-$VERSION.apk"
+          mv "$APK" "$APP_NAME-$DATEI_VERSION.apk"
           sha256sum -- *.apk > SHA256SUMS
           cat SHA256SUMS
           MAP="../../../mapping/release/mapping.txt"

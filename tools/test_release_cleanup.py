@@ -286,10 +286,37 @@ class NaechsteVersionTest(unittest.TestCase):
         self.assertEqual("2.0", env["RELEASE_VERSION_NAME"])
         self.assertEqual("8", env["RELEASE_VERSION_CODE"])
 
+    def test_tag_mit_sonderzeichen_bereinigt_den_dateinamen(self):
+        # Codacy-Haertung: Ein Tag darf '/' und '#' enthalten - im Dateinamen
+        # waere '/' ein Pfad und '#' ein Upload-Label. Tag, Titel und Notizen
+        # nutzen weiter die Original-Version.
+        ergebnis, env = self.run_version(tag_env="v0.2/beta#1")
+        self.assertEqual(0, ergebnis.returncode, ergebnis.stderr)
+        self.assertEqual("0.2/beta#1", env["RELEASE_VERSION_NAME"])
+        self.assertEqual("0.2-beta-1", env["DATEI_VERSION"])
+
     def test_notiz_ohne_versioncode_bricht_ab(self):
         # Codacy-Haertung: Bei vorhandenem Vorrelease darf ein unlesbarer
         # versionCode nicht still auf 1 zurueckfallen (nicht-monoton).
         ergebnis, env = self.run_version(tags="v0.1", noten="Notizen ohne Code")
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
+
+    def test_ungueltiger_letzter_marker_bricht_ab(self):
+        # Codacy-Haertung: Zaehlt das LETZTE Vorkommen des Markers, nicht das
+        # letzte gueltige - ein ungueltiger spaeterer Marker darf nicht still
+        # durch einen aelteren ersetzt werden.
+        ergebnis, env = self.run_version(
+            tags="v0.1", noten="versionCode 41 und spaeter versionCode abc")
+        self.assertNotEqual(0, ergebnis.returncode)
+        self.assertNotIn("RELEASE_VERSION_NAME", env)
+        self.assertNotIn("RELEASE_VERSION_CODE", env)
+
+    def test_notiz_mit_fremder_zahl_ohne_marker_bricht_ab(self):
+        # Codacy-Haertung: Eine beliebige Zahl ohne 'versionCode'-Marker (etwa
+        # eine Jahreszahl) darf nicht als versionCode durchgehen.
+        ergebnis, env = self.run_version(tags="v0.1", noten="2026: Release ohne Marker")
         self.assertNotEqual(0, ergebnis.returncode)
         self.assertNotIn("RELEASE_VERSION_NAME", env)
         self.assertNotIn("RELEASE_VERSION_CODE", env)
