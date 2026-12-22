@@ -121,10 +121,18 @@ jobs:
           SUMS=app/build/outputs/apk/release/SHA256SUMS
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Erst hochladen, dann aufraeumen: so hat das Release zu keinem Zeitpunkt kein APK.
-            gh release upload "$TAG" "$APK" "$SUMS" --clobber
+            # --clobber wuerde das alte gleichnamige APK loeschen, bevor das neue steht.
+            # Ein #-Label aendert den Asset-Namen nicht (gemessen: der Asset heisst weiter
+            # wie die Datei) - deshalb wird das APK physisch unter einem einmaligen Namen
+            # hochgeladen; erst wenn es steht, wird das alte Asset entfernt und der Upload
+            # wechselt auf den finalen Namen. Checksummen laufen nur im Finalschritt mit
+            # --clobber, sonst schlaegt der Upload am bestehenden Asset fehl.
+            TMP="$(dirname "$APK")/neu-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$(basename "$APK")"
+            cp "$APK" "$TMP"
+            gh release upload "$TAG" "$TMP"
             # Fremd benannte APKs (etwa app-release.apk) aus einem wiederverwendeten Tag
             # entfernen, sonst liegen zwei APKs im Release und der Store wird unsicher.
-            KEEP=$(basename "$APK")
+            KEEP="$(basename "$TMP")"
             if ! VORHANDEN=$(gh release view "$TAG" --json assets -q '.assets[].name'); then
               echo "::error::Assets von $TAG nicht lesbar - Aufraeumen nicht moeglich." >&2
               exit 1
@@ -134,6 +142,12 @@ jobs:
                 *.apk) [ "$ALT" = "$KEEP" ] || gh release delete-asset "$TAG" "$ALT" --yes ;;
               esac
             done <<< "$VORHANDEN"
+            # Neuer Stand steht: auf den finalen APK-Namen wechseln, temporäres Asset entfernen.
+            # --clobber nur fuer die Checksummendatei - sie ist jederzeit neu erzeugbar,
+            # das APK ist es nicht.
+            gh release upload "$TAG" "$APK" "$SUMS" --clobber
+            gh release delete-asset "$TAG" "$KEEP" --yes
+            rm -f "$TMP"
           else
             gh release create "$TAG" "$APK" "$SUMS" \
               --target "$GITHUB_SHA" \
